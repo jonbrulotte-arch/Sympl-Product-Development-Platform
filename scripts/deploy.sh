@@ -2,6 +2,10 @@
 # Test-server deploy (pm2). Production uses scripts/deploy-prod.sh.
 set -e
 
+# Run everything from the app folder, wherever the script was started from
+# (npm and prisma look for package.json / prisma/schema.prisma in the current folder).
+cd "$(cd "$(dirname "$0")/.." && pwd)"
+
 BRANCH=venv-prod
 PORT="${PORT:-8010}"
 

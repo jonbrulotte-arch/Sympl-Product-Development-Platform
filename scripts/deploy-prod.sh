@@ -3,6 +3,9 @@
 set -e
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Run everything from the app folder, wherever the script was started from
+# (npm and prisma look for package.json / prisma/schema.prisma in the current folder).
+cd "$APP_DIR"
 # Branch to deploy. Override with SYMPLPM_BRANCH in the shell or in .env
 # (e.g. SYMPLPM_BRANCH=main) instead of editing this file on the server.
 if [ -z "${SYMPLPM_BRANCH:-}" ] && [ -f "$APP_DIR/.env" ]; then
