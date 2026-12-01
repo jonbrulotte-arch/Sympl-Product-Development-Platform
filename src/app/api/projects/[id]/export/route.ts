@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { SPEC_DATA, buildSpecData, specDataConfig } from "@/lib/spec-data";
+import { categoryAncestry } from "@/lib/salsify-fields";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inProject, sortByProjectRows } from "@/lib/product-catalog";
@@ -76,7 +78,8 @@ export async function GET(
     ...attrDefs.map((a) => ({
       key: a.key,
       label: a.label,
-      maxValues: a.maxValues,
+      // A computed attribute is one cell (its lines joined), not numbered value slots.
+      maxValues: a.computedKind ? 1 : a.maxValues,
       isCoreField: !!CORE_FIELD_BY_KEY[a.key],
       def: a,
     })),
@@ -90,6 +93,9 @@ export async function GET(
         }))
       : []),
   ];
+
+  const parentOf = new Map((await prisma.category.findMany({ select: { id: true, parentId: true } })).map((c) => [c.id, c.parentId]));
+  const projectCategoryId = (await prisma.project.findUnique({ where: { id: projectId }, select: { categoryId: true } }))?.categoryId ?? null;
 
   const rows = products.map((p) => {
     const row: Record<string, unknown> = {};
@@ -106,6 +112,11 @@ export async function GET(
       if (col.isCoreField) {
         const field = CORE_FIELD_BY_KEY[col.key];
         row[col.label] = readCoreField(p, col.key, field.type);
+        continue;
+      }
+      if (col.def?.computedKind === SPEC_DATA) {
+        const applicable = categoryAncestry(p.categoryId ?? projectCategoryId, parentOf);
+        row[col.label] = buildSpecData(p.attributeValues, attrDefs, specDataConfig(col.def.computedConfig), applicable).join("\n");
         continue;
       }
       const values = eavValuesByDefId[attrDefIdByKey[col.key]] ?? [];

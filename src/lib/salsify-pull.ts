@@ -76,7 +76,8 @@ export async function runSalsifyPull({
   const config = resolved.credentials;
 
   const salsifyAttrs = await prisma.attributeDefinition.findMany({
-    where: { salsifyEnabled: true, isActive: true, salsifyPropertyId: { not: null } },
+    // Computed attributes (e.g. Specification Data) are derived here and pushed, never pulled into.
+    where: { salsifyEnabled: true, isActive: true, salsifyPropertyId: { not: null }, computedKind: null },
     include: { section: { select: { name: true } } },
   });
   if (salsifyAttrs.length === 0) {

@@ -1,5 +1,7 @@
 "use client";
 
+import { SPEC_DATA, buildSpecData, specDataConfig } from "@/lib/spec-data";
+import { categoryAncestry } from "@/lib/salsify-fields";
 import { useState, useCallback, useRef, useEffect, useMemo, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -35,6 +37,12 @@ interface AttrDef {
   maxValues: number;
   section: { id: string; name: string; sortOrder?: number } | null;
   lovItems: { value: string; label: string }[];
+  categoryId?: string | null;
+  salsifyEnabled?: boolean;
+  salsifyPropertyId?: string | null;
+  sortOrder?: number;
+  computedKind?: string | null;
+  computedConfig?: unknown;
 }
 
 // True when an attribute can hold multiple values — covers both explicit maxValues > 1
@@ -505,6 +513,9 @@ interface ProductGridProps {
   /** Downloads the QC Dims sheet for the selection. Undefined hides the button. */
   onExportQcDims?: (selectedIds: string[]) => void;
   reloadKey?: number;
+  /** All categories with parents, to scope computed attributes to each product's category chain. */
+  categories?: { id: string; parentId: string | null }[];
+  projectCategoryId?: string | null;
 }
 
 export function ProductGrid({
@@ -513,6 +524,8 @@ export function ProductGrid({
   allAttrDefs = [],
   coreAttrDefs = [],
   eavAttrDefs = [],
+  categories = [],
+  projectCategoryId = null,
   canEdit,
   onExport,
   onImport,
@@ -778,6 +791,27 @@ export function ProductGrid({
       const sectionName = attr.section?.name ?? "General";
       const secOrder = attr.section?.sortOrder ?? 999;
 
+      if (attr.computedKind === SPEC_DATA) {
+        // Read-only: the same lines the Salsify push sends (lib/spec-data).
+        const config = specDataConfig(attr.computedConfig);
+        const parentOf = new Map(categories.map((c) => [c.id, c.parentId]));
+        addToSection(sectionName, {
+          id: `eav_${attr.key}`,
+          header: attr.label,
+          size: 260,
+          enableSorting: false,
+          meta: { computed: true, computedKind: "spec", attrDef: attr },
+          accessorFn: (row: ProductRow) => {
+            const values = allAttrDefs.flatMap((a) =>
+              (row._eavArrays?.[a.key] ?? []).map((textValue, valueIndex) => ({ attributeDefinitionId: a.id, valueIndex, textValue })),
+            );
+            const applicable = categoryAncestry(row.categoryId ?? projectCategoryId, parentOf);
+            return buildSpecData(values, allAttrDefs, config, applicable);
+          },
+        }, secOrder);
+        continue;
+      }
+
       const coreCol = colMap.get(attr.key);
       if (coreCol) {
         addToSection(sectionName, { ...coreCol, meta: { ...coreCol.meta, attrDef: attr } }, secOrder);
@@ -817,7 +851,7 @@ export function ProductGrid({
       } as ColumnDef<ProductRow>));
 
     return rowActionsCol ? [rowActionsCol, ...groups] : groups;
-  }, [allAttrDefs, coreAttrDefs, allAttrs]);
+  }, [allAttrDefs, coreAttrDefs, allAttrs, categories, projectCategoryId]);
 
   const table = useReactTable({
     data: products,
@@ -1417,7 +1451,15 @@ function GridRow({
           const kind = (cell.column.columnDef.meta as any)?.computedKind;
           const n = typeof value === "number" ? value : 0;
           let chip: React.ReactNode;
-          if (kind === "salsify") {
+          if (kind === "spec") {
+            const lines = Array.isArray(value) ? (value as string[]) : [];
+            chip = lines.length === 0
+              ? <span className="text-xs text-gray-300" title="No unsynced category attributes have values yet">—</span>
+              : <span className="block truncate text-xs text-gray-700" title={lines.join("\n")}>
+                  <span className="mr-1 rounded bg-indigo-50 px-1 font-semibold text-indigo-700">{lines.length}</span>
+                  {lines.join("; ")}
+                </span>;
+          } else if (kind === "salsify") {
             chip = n === 2
               ? <span className="inline-flex items-center text-xs font-medium px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700" title="Synced — no changes since last sync">Synced</span>
               : n === 1

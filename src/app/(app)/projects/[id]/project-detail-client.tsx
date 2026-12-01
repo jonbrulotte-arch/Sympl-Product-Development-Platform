@@ -307,6 +307,8 @@ export function ProjectDetailClient({ project, initialProducts, allAttrDefs = []
             allAttrDefs={allAttrDefs as never}
             coreAttrDefs={coreAttrDefs as never}
             eavAttrDefs={eavAttrDefs as never}
+            categories={allCategories as never}
+            projectCategoryId={project.categoryId ?? null}
             canEdit={canEdit}
             onExport={handleExport}
             onImport={() => router.push(`/import?projectId=${project.id}`)}

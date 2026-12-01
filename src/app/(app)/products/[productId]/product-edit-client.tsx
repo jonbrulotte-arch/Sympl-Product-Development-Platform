@@ -1,5 +1,6 @@
 "use client";
 
+import { SPEC_DATA, buildSpecData, specDataConfig } from "@/lib/spec-data";
 import { useMemo, useState, useCallback, useTransition, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,6 +33,8 @@ interface AttrDef {
   attributeType: string; requirement: string; maxValues: number;
   section: Section | null;
   lovItems: LovItem[];
+  categoryId?: string | null; salsifyEnabled?: boolean; salsifyPropertyId?: string | null;
+  sortOrder?: number; computedKind?: string | null; computedConfig?: unknown;
 }
 type AV = { attributeDefinitionId: string; valueIndex: number; textValue: string | null };
 interface Product {
@@ -140,6 +143,20 @@ function productToEav(p: Product): Record<string, string> {
     out[id] = vals.filter(Boolean).join("\n");
   }
   return out;
+}
+
+// Read-only view of a computed Specification Data attribute; updates as fields are edited.
+function SpecDataPreview({ lines }: { lines: string[] }) {
+  return (
+    <div className="rounded-md border border-indigo-200 bg-indigo-50/60 px-3 py-2 text-sm">
+      {lines.length === 0 ? (
+        <p className="text-gray-400">Built automatically from this product&apos;s category attributes once they have values.</p>
+      ) : (
+        <ul className="space-y-0.5 text-gray-800">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+      )}
+      <p className="mt-1 text-xs text-indigo-700">Computed — edit the category attributes to change it.</p>
+    </div>
+  );
 }
 
 // ─── Field Input ──────────────────────────────────────────────────────────────
@@ -736,6 +753,7 @@ export function ProductEditClient({ product, globalAttrs, categoryAttrs, coreAtt
     const allEav = [...globalAttrs, ...categoryAttrs];
     const attributeValues: { attributeDefinitionId: string; valueIndex: number; textValue: string }[] = [];
     for (const attr of allEav) {
+      if (attr.computedKind) continue; // derived, never stored
       const raw = eav[attr.id] ?? "";
       if (!raw.trim()) continue;
       const multiValue = attr.maxValues > 1 || attr.attributeType === "MULTI_SELECT";
@@ -1075,11 +1093,19 @@ export function ProductEditClient({ product, globalAttrs, categoryAttrs, coreAtt
                           <span className="ml-1 text-red-500">*</span>
                         )}
                       </label>
+                      {attr.computedKind === SPEC_DATA ? (
+                        <SpecDataPreview lines={buildSpecData(
+                          categoryAttrs.flatMap((a) => (eav[a.id] ?? "").split("\n").filter(Boolean).map((textValue, valueIndex) => ({ attributeDefinitionId: a.id, valueIndex, textValue }))),
+                          categoryAttrs,
+                          specDataConfig(attr.computedConfig),
+                        )} />
+                      ) : (
                       <FieldInput
                         attr={attr}
                         value={isCore ? (core[attr.key] ?? "") : (eav[attr.id] ?? "")}
                         onChange={isCore ? (v) => setField(attr.key, v) : (v) => setEavField(attr.id, String(v))}
                       />
+                      )}
                       {attr.description && (
                         <p className="text-xs text-gray-500 mt-0.5">{attr.description}</p>
                       )}

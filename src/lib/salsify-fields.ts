@@ -1,3 +1,4 @@
+import { SPEC_DATA, buildSpecData, specDataConfig, type SpecSourceAttr } from "@/lib/spec-data";
 import { CORE_FIELDS, type CoreFieldType } from "@/lib/core-fields";
 import type { ProductRecord } from "@prisma/client";
 
@@ -147,6 +148,8 @@ export type SyncableAttribute = {
   categoryId: string | null;
   attributeType: string;
   maxValues: number;
+  computedKind?: string | null;
+  computedConfig?: unknown;
 };
 
 /**
@@ -163,6 +166,8 @@ export function buildSalsifyPayload(
   product: SyncableProduct,
   attrs: SyncableAttribute[],
   applicableCategories: Set<string>,
+  /** Every active attribute (with section order), for computed attributes such as Specification Data. */
+  specSources: SpecSourceAttr[] = [],
 ): { payload: Record<string, unknown>; values: Map<string, unknown> } {
   const salsifyId = product.partNumber ?? product.id;
   const payload: Record<string, unknown> = { "salsify:id": salsifyId };
@@ -176,7 +181,11 @@ export function buildSalsifyPayload(
     if (attr.categoryId && !applicableCategories.has(attr.categoryId)) continue;
 
     let rawValue: unknown;
-    if (isCoreField(attr.key)) {
+    if (attr.computedKind === SPEC_DATA) {
+      // Derived, never stored: built from the product's unsynced category attributes.
+      const lines = buildSpecData(product.attributeValues, specSources, specDataConfig(attr.computedConfig), applicableCategories);
+      rawValue = lines.length ? lines : null;
+    } else if (isCoreField(attr.key)) {
       rawValue = readCoreField(product, attr.key);
       if (rawValue === undefined || rawValue === "") rawValue = null;
       if (

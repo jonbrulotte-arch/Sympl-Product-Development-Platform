@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+import { SPEC_DATA, specDataConfig } from "@/lib/spec-data";
 import { can } from "@/lib/permissions";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -60,6 +62,13 @@ export async function GET(req: NextRequest) {
   });
 
   return NextResponse.json(attributes);
+}
+
+// Only known computed kinds are stored; anything else would sit in the column and never compute.
+function computedFields(body: Record<string, unknown>) {
+  if (!("computedKind" in body) && !("computedConfig" in body)) return {};
+  const kind = body.computedKind === SPEC_DATA ? SPEC_DATA : null;
+  return { computedKind: kind, computedConfig: kind ? specDataConfig(body.computedConfig) : Prisma.DbNull };
 }
 
 export async function POST(req: NextRequest) {
@@ -141,6 +150,7 @@ export async function POST(req: NextRequest) {
         salsifyPropertyId: body.salsifyPropertyId || null,
         salsifyLocale: body.salsifyLocale || null,
         qcDimsColumn: body.qcDimsColumn || null,
+        ...computedFields(body),
         isCore: CORE_FIELD_KEYS.includes(key),
       },
     });

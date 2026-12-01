@@ -8,8 +8,10 @@ import {
   Type, AlignLeft, Hash, ToggleLeft, CalendarDays, List, Link2,
   Mail, Barcode, GripVertical, Layers, Zap, Settings2, Trash2, Check,
   Eye, EyeOff, ArrowUp, ArrowDown, FileSpreadsheet,
+  Sigma,
 } from "lucide-react";
 import { QC_DIMS_MAPPABLE } from "@/lib/qc-dims";
+import { SPEC_DATA, isSpecSource, specDataConfig } from "@/lib/spec-data";
 
 interface Section {
   id: string;
@@ -40,6 +42,9 @@ interface AttributeDef {
   salsifyLocale: string | null;
   /** Which QC Dims export column this attribute feeds, if any. */
   qcDimsColumn: string | null;
+  /** Derived attributes, e.g. "SPEC_DATA" (Specification Data). Null for normal attributes. */
+  computedKind?: string | null;
+  computedConfig?: unknown;
   categoryId: string | null;
   sectionId: string | null;
   sortOrder: number;
@@ -491,6 +496,15 @@ export function AttributesClient({ initialAttributes, initialSections, categorie
                               Salsify
                             </span>
                           )}
+                          {attr.computedKind === SPEC_DATA && (
+                            <span
+                              className="flex items-center gap-1 text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded"
+                              title="Value is built automatically from this product's unsynced category attributes"
+                            >
+                              <Sigma className="h-3 w-3" />
+                              Computed
+                            </span>
+                          )}
                           {attr.qcDimsColumn && (
                             <span
                               className="flex items-center gap-1 text-xs text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded"
@@ -860,7 +874,9 @@ function AttributeDialog({ attr, categories, sections, allAttributes, onClose, o
     salsifyPropertyId: attr?.salsifyPropertyId ?? "",
     salsifyLocale: attr?.salsifyLocale ?? "",
     qcDimsColumn: attr?.qcDimsColumn ?? "",
+    computedKind: attr?.computedKind ?? "",
   });
+  const [excludeKeys, setExcludeKeys] = useState<string[]>(specDataConfig(attr?.computedConfig).excludeKeys ?? []);
 
   const [lovItems, setLovItems] = useState<LovItem[]>(attr?.lovItems ?? []);
   const [lovLabel, setLovLabel] = useState("");
@@ -880,6 +896,8 @@ function AttributeDialog({ attr, categories, sections, allAttributes, onClose, o
         salsifyPropertyId: form.salsifyPropertyId || null,
         salsifyLocale: form.salsifyLocale || null,
         qcDimsColumn: form.qcDimsColumn || null,
+        computedKind: form.computedKind || null,
+        computedConfig: form.computedKind ? { excludeKeys } : null,
       };
 
       const res = isNew
@@ -983,6 +1001,16 @@ function AttributeDialog({ attr, categories, sections, allAttributes, onClose, o
     setLovItems(without);
     await persistLovOrder(without);
   };
+
+  // Specification Data sources, grouped by category, for the include/exclude list.
+  const specSources = allAttributes.filter((a) => a.id !== attr?.id && isSpecSource(a));
+  const specGroups = specSources.reduce<Record<string, AttributeDef[]>>((acc, a) => {
+    (acc[a.category?.name ?? "—"] ??= []).push(a);
+    return acc;
+  }, {});
+  const excluded = new Set(excludeKeys);
+  const toggleSource = (key: string) =>
+    setExcludeKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
 
   const showLov = form.attributeType === "SELECT" || form.attributeType === "MULTI_SELECT";
   const isMultiValue = Number(form.maxValues) > 1;
@@ -1088,6 +1116,48 @@ function AttributeDialog({ attr, categories, sections, allAttributes, onClose, o
               />
               <p className="text-xs text-gray-500 mt-1">{isMultiValue ? `Up to ${form.maxValues} values` : "Single value"}</p>
             </div>
+          </div>
+
+          {/* Computed value */}
+          <div className="border border-indigo-200 rounded-lg p-4 space-y-3 bg-indigo-50">
+            <span className="text-sm font-medium text-indigo-800">Computed Value</span>
+            <select
+              value={form.computedKind}
+              onChange={(e) => setForm((f) => ({ ...f, computedKind: e.target.value }))}
+              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-900 bg-white"
+            >
+              <option value="">— None (values are entered) —</option>
+              <option value={SPEC_DATA}>Specification Data (built from category attributes)</option>
+            </select>
+            {form.computedKind === SPEC_DATA && (
+              <>
+                <p className="text-xs text-indigo-900">
+                  Read-only. For each product, one line <code className="bg-white px-1 rounded">Attribute Name: Value</code> is
+                  built from every category-specific attribute that applies to it, is <strong>not</strong> synced to Salsify, and
+                  has a value. Several values join with commas. Enable Salsify below to send the lines as an array
+                  (e.g. Property ID <code className="bg-white px-1 rounded">Specification Data</code>).
+                </p>
+                <div className="rounded-md border border-indigo-200 bg-white max-h-56 overflow-y-auto">
+                  <div className="flex items-center justify-between px-3 py-1.5 border-b border-indigo-100 text-xs text-gray-600">
+                    <span>{specSources.length - specSources.filter((a) => excluded.has(a.key)).length} of {specSources.length} attributes included</span>
+                    {excludeKeys.length > 0 && <button type="button" className="text-indigo-700 hover:underline" onClick={() => setExcludeKeys([])}>Include all</button>}
+                  </div>
+                  {specSources.length === 0 && <p className="px-3 py-2 text-xs text-gray-500">No category-specific attributes are unsynced yet.</p>}
+                  {Object.entries(specGroups).map(([cat, list]) => (
+                    <div key={cat} className="px-3 py-1.5">
+                      <p className="text-xs font-semibold text-gray-500">{cat}</p>
+                      {list.map((a) => (
+                        <label key={a.key} className="flex items-center gap-2 py-0.5 text-sm text-gray-800 cursor-pointer">
+                          <input type="checkbox" className="h-3.5 w-3.5 rounded" checked={!excluded.has(a.key)} onChange={() => toggleSource(a.key)} />
+                          {a.label}
+                        </label>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-gray-500">Unticked attributes are left out. New category attributes are included automatically.</p>
+              </>
+            )}
           </div>
 
           {/* Salsify section */}

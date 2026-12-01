@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { loadSpecSources } from "@/lib/spec-data-server";
 import { inProject } from "@/lib/product-catalog";
 import { resolveSalsifyCredentials } from "@/lib/salsify-auth";
 import { can } from "@/lib/permissions";
@@ -72,6 +73,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const config = resolved.credentials;
 
   // Get all salsify-enabled attribute definitions, excluding any the user opted out of
+  const specSources = await loadSpecSources();
   const salsifyAttrs = await prisma.attributeDefinition.findMany({
     where: {
       salsifyEnabled: true,
@@ -108,7 +110,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       await Promise.all(
         products.slice(i, i + CONCURRENCY).map(async (product) => {
           const applicable = categoryAncestry(product.categoryId ?? project.categoryId, parentOf);
-          const { values } = buildSalsifyPayload(product, salsifyAttrs, applicable);
+          const { values } = buildSalsifyPayload(product, salsifyAttrs, applicable, specSources);
           const salsifyId = product.partNumber ?? product.id;
           const result: ProductResult = {
             partNumber: product.partNumber, status: "found",
@@ -203,7 +205,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   for (const product of products) {
     const productId = product.partNumber ?? product.id;
     const applicableCategories = categoryAncestry(product.categoryId ?? project.categoryId, parentOf);
-    const { payload: salsifyProduct } = buildSalsifyPayload(product, salsifyAttrs, applicableCategories);
+    const { payload: salsifyProduct } = buildSalsifyPayload(product, salsifyAttrs, applicableCategories, specSources);
 
     try {
       const salsifyId = encodeURIComponent(productId);

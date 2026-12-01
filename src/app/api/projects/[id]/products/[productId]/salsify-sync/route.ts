@@ -2,6 +2,7 @@ import { can } from "@/lib/permissions";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { loadSpecSources } from "@/lib/spec-data-server";
 import { isLinked } from "@/lib/product-catalog";
 import { resolveSalsifyCredentials } from "@/lib/salsify-auth";
 import { checkProjectAccess } from "@/lib/project-access";
@@ -51,6 +52,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Product not found" }, { status: 404 });
   }
 
+  const specSources = await loadSpecSources();
   const salsifyAttrs = await prisma.attributeDefinition.findMany({
     where: {
       salsifyEnabled: true,
@@ -75,7 +77,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const applicableCategories = categoryAncestry(product.categoryId ?? project?.categoryId, parentOf);
 
   const salsifyId = product.partNumber ?? product.id;
-  const { payload: salsifyProduct } = buildSalsifyPayload(product, salsifyAttrs, applicableCategories);
+  const { payload: salsifyProduct } = buildSalsifyPayload(product, salsifyAttrs, applicableCategories, specSources);
 
   const encoded = encodeURIComponent(salsifyId);
   const baseUrl = `https://app.salsify.com/api/v1/orgs/${config.organizationId}/products`;

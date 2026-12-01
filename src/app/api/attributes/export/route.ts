@@ -1,4 +1,5 @@
 import { can } from "@/lib/permissions";
+import { specDataConfig } from "@/lib/spec-data";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -38,6 +39,9 @@ export async function GET(_req: NextRequest) {
     // and `:` used by earlier versions collided with category paths and value
     // strings that legitimately contain those characters.
     lovValues: a.lovItems.map((l) => `${l.value}::${l.label}`).join(";;"),
+    // Computed attributes: kind (e.g. SPEC_DATA) and the attribute keys it leaves out.
+    computedKind: a.computedKind ?? "",
+    computedExcludeKeys: a.computedKind ? (specDataConfig(a.computedConfig).excludeKeys ?? []).join(";;") : "",
   }));
 
   const wb = new ExcelJS.Workbook();

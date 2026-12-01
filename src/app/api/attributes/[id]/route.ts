@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+import { SPEC_DATA, specDataConfig } from "@/lib/spec-data";
 import { can } from "@/lib/permissions";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -7,6 +9,13 @@ import { CORE_FIELD_KEYS } from "@/lib/core-fields";
 import { isQcDimsColumn } from "@/lib/qc-dims";
 
 type Params = { params: Promise<{ id: string }> };
+
+// Only known computed kinds are stored; anything else would sit in the column and never compute.
+function computedFields(body: Record<string, unknown>) {
+  if (!("computedKind" in body) && !("computedConfig" in body)) return {};
+  const kind = body.computedKind === SPEC_DATA ? SPEC_DATA : null;
+  return { computedKind: kind, computedConfig: kind ? specDataConfig(body.computedConfig) : Prisma.DbNull };
+}
 
 export async function PATCH(req: NextRequest, { params }: Params) {
   const session = await auth();
@@ -92,6 +101,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       ...(salsifyPropertyId !== undefined && { salsifyPropertyId: salsifyPropertyId || null }),
       ...(salsifyLocale !== undefined && { salsifyLocale: salsifyLocale || null }),
       ...(qcDimsColumn !== undefined && { qcDimsColumn: qcDimsColumn || null }),
+      ...computedFields(body),
       ...(defaultValue !== undefined && { defaultValue: defaultValue || null }),
       ...(unit !== undefined && { unit: unit || null }),
       ...(validationRules !== undefined && { validationRules }),

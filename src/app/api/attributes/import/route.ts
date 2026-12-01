@@ -1,4 +1,6 @@
 import { can } from "@/lib/permissions";
+import { Prisma } from "@prisma/client";
+import { SPEC_DATA } from "@/lib/spec-data";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -97,6 +99,13 @@ export async function POST(req: NextRequest) {
         sectionId,
         categoryId,
         isActive: true,
+        // Blank cells are skipped above, so only a filled computedKind changes it: SPEC_DATA sets it,
+        // any other value (e.g. NONE) clears it. Older exports without the column leave it alone.
+        ...("computedKind" in row
+          ? String(row.computedKind ?? "").trim() === SPEC_DATA
+            ? { computedKind: SPEC_DATA, computedConfig: { excludeKeys: String(row.computedExcludeKeys ?? "").split(";;").map((k) => k.trim()).filter(Boolean) } }
+            : { computedKind: null, computedConfig: Prisma.DbNull }
+          : {}),
       };
 
       const existing = await prisma.attributeDefinition.findUnique({ where: { key } });

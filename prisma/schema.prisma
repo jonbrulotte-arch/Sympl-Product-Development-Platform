@@ -278,6 +278,11 @@ model AttributeDefinition {
   // Which column of the QC Dims export sheet this attribute feeds. Unique
   // because a column can only be sourced from one attribute — see lib/qc-dims.ts.
   qcDimsColumn      String?          @unique
+  // Set for attributes whose value is derived, never entered: "SPEC_DATA" builds
+  // "Name: Value" lines from the product's unsynced category attributes (see
+  // lib/spec-data.ts). computedConfig holds its options, e.g. { excludeKeys }.
+  computedKind      String?
+  computedConfig    Json?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
