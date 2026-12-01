@@ -477,6 +477,9 @@ const sections: Section[] = [
 
         <H3>Salsify integration</H3>
         <P>Enable <strong>Salsify</strong> on an attribute and enter the Salsify Property ID. When products are synced, this attribute's value is sent to that Salsify property. Multi-value attributes are sent as arrays.</P>
+        <H3>Specification Data (computed attribute)</H3>
+        <P>An attribute can be set to <strong>Computed Value &rarr; Specification Data</strong> in Admin &rarr; Attributes. It is never typed in: for each product it is built as one line per category-specific attribute that applies to the product, is <em>not</em> synced to Salsify, and has a value, in the form <code>Attribute Name: Value</code> (several values joined with commas, Yes/No shown as Yes or No). The editor lists those attributes so you can untick any to leave out; new category attributes are included automatically.</P>
+        <P>It shows read-only in the product grid and on the product page (updating as you edit the category fields), fills its column in the project Excel export, and, with Salsify enabled and a Property ID such as <code>Specification Data</code>, is sent to Salsify as an array on every sync. Pull from Salsify never writes into it.</P>
 
         <H3>Bulk update via Export / Import</H3>
         <P>You can update many attribute definitions at once — including their display order — using the Export/Import workflow on the Attributes admin page.</P>
